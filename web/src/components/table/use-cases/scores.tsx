@@ -781,7 +781,6 @@ export default function ScoresTable({
 
   const enrichedScores = useMemo(() => {
     return scores.data?.scores.map(convertToTableRow);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [scores.data]);
 
   const { isLoading: isViewLoading, ...viewControllers } = useTableViewManager({

@@ -1,3 +1,4 @@
+/* eslint-disable turbo/no-undeclared-env-vars -- standalone bench script env inputs, not turbo task env */
 /**
  * Split client.write() into its SYNC (event-loop-blocking) encode vs its ASYNC network send by
  * measuring event-loop lag: a heartbeat timer that should fire every 5ms; the largest gap while a

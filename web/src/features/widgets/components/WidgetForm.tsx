@@ -7,7 +7,6 @@ import {
   CardFooter,
 } from "@/src/components/ui/card";
 import { api } from "@/src/utils/api";
-import { importWidgetFile } from "@/src/features/widgets/utils/import-export-utils";
 import {
   buildWidgetOrderBy,
   getResultUnit,
@@ -27,7 +26,7 @@ import {
   normalizeStoredWidgetFiltersForEditor,
   partitionWidgetUiTableFiltersToView,
 } from "@/src/features/dashboard/lib/dashboardUiTableToViewMapping";
-import React, { useState, useMemo, useEffect, useRef } from "react";
+import React, { useState, useMemo, useEffect } from "react";
 import {
   Select,
   SelectContent,
@@ -57,7 +56,6 @@ import { type DataPoint } from "@/src/features/widgets/chart-library/chart-props
 import { Button } from "@/src/components/ui/button";
 import { type DashboardWidgetChartType } from "@langfuse/shared/src/db";
 import { showErrorToast } from "@/src/features/notifications/showErrorToast";
-import { showSuccessToast } from "@/src/features/notifications/showSuccessToast";
 import {
   type FilterState,
   ObservationLevelDomain,
@@ -75,7 +73,6 @@ import {
   Plus,
   X,
   AlertCircle,
-  Upload,
   Sparkles,
 } from "lucide-react";
 import {
@@ -312,7 +309,6 @@ export function WidgetForm({
 
   // Disables further auto-updates once the user edits name or description
   const [autoLocked, setAutoLocked] = useState<boolean>(isExistingWidget);
-  const importInputRef = useRef<HTMLInputElement>(null);
 
   const [selectedView, setSelectedView] = useState<z.infer<typeof views>>(
     initialValues.view,
@@ -332,7 +328,7 @@ export function WidgetForm({
     })) ?? [{ measure: initialValues.measure }],
     filters: initialValues.filters ?? [],
   });
-  const [widgetMinVersion, setWidgetMinVersion] = useState<number>(
+  const [widgetMinVersion] = useState<number>(
     initialWidgetRequiresV2 ? 2 : (initialValues.minVersion ?? 1),
   );
   const viewVersion: ViewVersion =
@@ -1143,92 +1139,6 @@ export function WidgetForm({
       pivotDimensions,
     ],
   );
-
-  const handleImportWidget = async (
-    event: React.ChangeEvent<HTMLInputElement>,
-  ) => {
-    const file = event.target.files?.[0];
-    event.target.value = "";
-
-    if (!file) {
-      return;
-    }
-
-    const showMalformedImportToast = () =>
-      showErrorToast(
-        "Malformed input",
-        "This operation can't be done due to the malformed input",
-        "WARNING",
-      );
-
-    try {
-      const result = await importWidgetFile({
-        file,
-        optionSets: {
-          environmentValues: environmentFilterOptions.data?.map(
-            (option) => option.environment,
-          ),
-          traceNames: traceFilterOptions.data
-            ? normalizeSingleValueOptions(traceFilterOptions.data.name).map(
-                (option) => option.value,
-              )
-            : undefined,
-          tags: traceFilterOptions.data
-            ? traceFilterOptions.data.tags.map((option) => option.value)
-            : undefined,
-          toolNames: generationsFilterOptions.data
-            ? generationsFilterOptions.data.toolNames.map(
-                (option) => option.value,
-              )
-            : undefined,
-          calledToolNames: generationsFilterOptions.data
-            ? generationsFilterOptions.data.calledToolNames.map(
-                (option) => option.value,
-              )
-            : undefined,
-          modelNames: generationsFilterOptions.data
-            ? generationsFilterOptions.data.model.map((option) => option.value)
-            : undefined,
-          observationLevels: observationLevelOptions.map(
-            (option) => option.value,
-          ),
-        },
-        isBetaEnabled: false,
-      });
-
-      setAutoLocked(true);
-      setWidgetMinVersion(result.snapshot.widgetMinVersion);
-      setWidgetName(result.snapshot.widgetName);
-      setWidgetDescription(result.snapshot.widgetDescription);
-      setSelectedView(result.snapshot.selectedView);
-      setSelectedChartType(result.snapshot.selectedChartType);
-      setSelectedMeasure(result.snapshot.selectedMeasure);
-      setSelectedAggregation(result.snapshot.selectedAggregation);
-      setSelectedMetrics(result.snapshot.selectedMetrics);
-      setSelectedDimension(result.snapshot.selectedDimension);
-      setPivotDimensions(result.snapshot.pivotDimensions);
-      setUserFilterState(result.snapshot.userFilterState);
-      setRowLimit(result.snapshot.rowLimit);
-      setHistogramBins(result.snapshot.histogramBins);
-      setDefaultSortColumn(result.snapshot.defaultSortColumn);
-      setDefaultSortOrder(result.snapshot.defaultSortOrder);
-
-      showSuccessToast({
-        title: "Widget uploaded successfully",
-        description: "Widget configuration has been loaded.",
-      });
-
-      if (result.removedValues || result.removedFilters) {
-        showErrorToast(
-          "Widget filters were adjusted",
-          "Some imported filters or filter values were removed because they are not available in this project.",
-          "WARNING",
-        );
-      }
-    } catch {
-      showMalformedImportToast();
-    }
-  };
 
   const chartPresentation = useMemo(() => {
     if (selectedChartType === "PIVOT_TABLE") {

@@ -1,3 +1,4 @@
+/* eslint-disable turbo/no-undeclared-env-vars -- standalone bench script env inputs, not turbo task env */
 /**
  * Size the per-flush MAIN-THREAD CPU that starves rebuild reads: buildTables (addRowObject) and the
  * ingester client.write() (which synchronously encodeTables -> proto before the async send). This is

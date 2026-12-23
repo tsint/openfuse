@@ -1,3 +1,4 @@
+/* eslint-disable turbo/no-undeclared-env-vars -- standalone bench script env inputs, not turbo task env */
 /**
  * Contention microbench — the one the idle benches can't do. The fork funnels EVERYTHING onto a single
  * GreptimeDB (mito) engine: raw_events reads, projection writes, EAV writes, getProjectDeletedAt reads,

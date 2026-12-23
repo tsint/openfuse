@@ -14,7 +14,11 @@ const PROJECT = "p1";
 
 describe("firstTraceId", () => {
   const ev = (body: Record<string, unknown>): IngestionEventType =>
-    ({ id: "e", type: eventTypes.OBSERVATION_CREATE, body }) as IngestionEventType;
+    ({
+      id: "e",
+      type: eventTypes.OBSERVATION_CREATE,
+      body,
+    }) as IngestionEventType;
 
   it("returns the traceId from the first event that carries one", () => {
     expect(

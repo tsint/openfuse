@@ -58,7 +58,10 @@ describe("Greptime deletion", () => {
     });
 
     it("returns true when the trace's latest raw event is a tombstone", async () => {
-      mocks.greptimeQuery.mockResolvedValueOnce([liveRow("e1", 100), tombstoneRow(200)]);
+      mocks.greptimeQuery.mockResolvedValueOnce([
+        liveRow("e1", 100),
+        tombstoneRow(200),
+      ]);
       expect(await isParentTraceDeleted("p1", "t1")).toBe(true);
     });
 

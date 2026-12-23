@@ -1,3 +1,4 @@
+/* eslint-disable turbo/no-undeclared-env-vars -- standalone bench script env inputs, not turbo task env */
 /**
  * Writer drain microbenchmark — measure the GreptimeWriter's actual flush ceiling (rows/sec pushed to
  * GreptimeDB over gRPC), isolated from the rebuild/read path. "Drain" is the writer queue emptying, so

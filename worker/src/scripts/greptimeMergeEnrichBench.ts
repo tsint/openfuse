@@ -1,3 +1,4 @@
+/* eslint-disable turbo/no-undeclared-env-vars -- standalone bench script env inputs, not turbo task env */
 /**
  * Merge/enrich microbenchmark — time IngestionService.mergeAndWrite (the per-rebuild CPU + PG enrich
  * work) in isolation, with a mock writer sink so no gRPC/queue cost is included.

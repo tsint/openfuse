@@ -23,13 +23,6 @@ import type {
   ParseResponse,
 } from "@/src/workers/json-parser.worker";
 
-type ObservationWithStringifiedIO = ObservationReturnTypeWithMetadata & {
-  input: string | null;
-  output: string | null;
-};
-
-type ParsedObservationResult = ObservationWithStringifiedIO | undefined;
-
 /**
  * Threshold for using Web Worker vs sync parsing (in characters).
  * Below this: sync parse (faster, no message-passing overhead)
@@ -197,7 +190,6 @@ export function useParsedObservation({
   traceId,
   projectId,
   startTime,
-  baseObservation,
 }: UseParsedObservationParams) {
   // Step 1: Fetch raw observation data from observations table
   const observationQuery = api.observations.byId.useQuery(

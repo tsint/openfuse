@@ -1,3 +1,4 @@
+/* eslint-disable turbo/no-undeclared-env-vars -- standalone bench script env inputs, not turbo task env */
 /**
  * Drain microbenchmark — quantify the per-entity rebuild cost as a function of history depth K.
  *

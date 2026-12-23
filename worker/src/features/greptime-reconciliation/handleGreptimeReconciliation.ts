@@ -194,10 +194,7 @@ async function rebuildEntity(params: {
   // An observation/score whose parent trace was deleted must stay soft-deleted even if it never got
   // its own tombstone (in-flight at delete time, or ingested late). Reconciliation is the healer for
   // such orphans, so the check belongs here as well as on the live ingestion path.
-  if (
-    !isDeleted &&
-    (entityType === "observation" || entityType === "score")
-  ) {
+  if (!isDeleted && (entityType === "observation" || entityType === "score")) {
     isDeleted = await isParentTraceDeleted(projectId, firstTraceId(events));
   }
 
