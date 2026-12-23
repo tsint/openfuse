@@ -552,13 +552,14 @@ type NumericStatsColumnId = Exclude<
 
 // Numeric greptime expressions (alias `o`), reusing the units from observationsTable.ts
 // (latency / time-to-first-token in SECONDS; cost/tokens from the native JSON maps).
-const OBS_SECONDS = "(to_unixtime(o.end_time) - to_unixtime(o.start_time))";
+const OBS_SECONDS =
+  "((CAST(o.end_time AS BIGINT) - CAST(o.start_time AS BIGINT)) / 1000.0)";
 const NUMERIC_EXPR: Partial<Record<NumericStatsColumnId, string>> = {
   totalCost: "o.total_cost",
   totalTokens: "json_get_float(o.usage_details, 'total')",
   latency: OBS_SECONDS,
   timeToFirstToken:
-    "(to_unixtime(o.completion_start_time) - to_unixtime(o.start_time))",
+    "((CAST(o.completion_start_time AS BIGINT) - CAST(o.start_time AS BIGINT)) / 1000.0)",
   tokensPerSecond: `(json_get_float(o.usage_details, 'output') / NULLIF(${OBS_SECONDS}, 0))`,
 };
 

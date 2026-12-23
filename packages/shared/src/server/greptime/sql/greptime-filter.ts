@@ -6,6 +6,7 @@ import {
 import { sqlSafeRandomCharacters } from "../../repositories/dbUtils";
 import { escapeSqlLikePattern } from "../../utils/sqlLike";
 import { quoteIdent } from "../schemaUtils";
+import { joinBalancedOr } from "./booleanTree";
 
 /**
  * GreptimeDB filter -> SQL translator (04-read-path.md, P0b). Mirrors the `Filter`/`FilterList`
@@ -804,7 +805,7 @@ export class ScoreCategoryMembershipFilter implements GreptimeFilter {
     });
     const inner =
       `${cs}.${quoteIdent("data_type")} = 'CATEGORICAL' AND ` +
-      `(${ors.join(" OR ")})`;
+      `(${joinBalancedOr(ors)})`;
     return {
       query: scoreGrainExists({
         grain: this.grain,

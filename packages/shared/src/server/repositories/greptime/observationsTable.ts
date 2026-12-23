@@ -36,10 +36,15 @@ const OBSERVATIONS_TO_TRACE_INTERVAL_MS = 2 * 24 * 60 * 60 * 1000;
 // Per-row metric + score-grain columns layered on the P1 base mapping (alias `o`). The metric
 // expressions are emitted verbatim by the filter/orderby layer (non-bare identifiers). Units mirror
 // `mapObservationsTable.ts`: latency / time-to-first-token in SECONDS, costs/tokens from the JSON maps.
-const OBS_SECONDS = "(to_unixtime(o.end_time) - to_unixtime(o.start_time))";
+// Sub-second precision: to_unixtime() truncates to whole seconds, which breaks fractional
+// latency/TTFT filters and TPS stats. CAST(... AS BIGINT) is epoch milliseconds on GreptimeDB.
+const OBS_SECONDS =
+  "((CAST(o.end_time AS BIGINT) - CAST(o.start_time AS BIGINT)) / 1000.0)";
+const OBS_TTFT_SECONDS =
+  "((CAST(o.completion_start_time AS BIGINT) - CAST(o.start_time AS BIGINT)) / 1000.0)";
 const observationsTableExtendedColumns: GreptimeColumnMapping[] = [
   { uiTableName: "Latency (s)", uiTableId: "latency", greptimeTableName: "observations", greptimeSelect: OBS_SECONDS }, // prettier-ignore
-  { uiTableName: "Time to First Token (s)", uiTableId: "timeToFirstToken", greptimeTableName: "observations", greptimeSelect: "(to_unixtime(o.completion_start_time) - to_unixtime(o.start_time))" }, // prettier-ignore
+  { uiTableName: "Time to First Token (s)", uiTableId: "timeToFirstToken", greptimeTableName: "observations", greptimeSelect: OBS_TTFT_SECONDS }, // prettier-ignore
   { uiTableName: "Tokens per second", uiTableId: "tokensPerSecond", greptimeTableName: "observations", greptimeSelect: `(json_get_float(o.usage_details, 'output') / NULLIF(${OBS_SECONDS}, 0))` }, // prettier-ignore
   { uiTableName: "Input Cost ($)", uiTableId: "inputCost", greptimeTableName: "observations", greptimeSelect: "json_get_float(o.cost_details, 'input')" }, // prettier-ignore
   { uiTableName: "Output Cost ($)", uiTableId: "outputCost", greptimeTableName: "observations", greptimeSelect: "json_get_float(o.cost_details, 'output')" }, // prettier-ignore

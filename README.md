@@ -54,22 +54,23 @@ The full Langfuse UI, served entirely from GreptimeDB.
 
 ## 5-minute quickstart (Docker Compose)
 
-Requirements: Docker and Docker Compose. The quickest path is the published single `openfuse-standalone` image — web + worker in one process — wired to Postgres, Redis, and GreptimeDB. Both schemas migrate automatically on startup; object storage is off by default.
+Requirements: Docker and Docker Compose. The quickest path is the published single `ghcr.io/tsint/openfuse-standalone:v1.0.1` image — web + worker in one process — wired to Postgres, Redis, and GreptimeDB. Both schemas migrate automatically on startup; object storage is off by default.
 
 ```bash
 git clone https://github.com/tma1-ai/openfuse.git
 cd openfuse
 cp .env.quickstart.example .env
-OPENFUSE_STANDALONE_IMAGE=tma1ai/openfuse-standalone:1.0.0-beta.1 \
+OPENFUSE_STANDALONE_IMAGE=ghcr.io/tsint/openfuse-standalone:v1.0.1 \
   docker compose -f docker-compose.standalone.yml up -d --pull always
 ```
 
-Open <http://localhost:3000>. The quickstart env auto-creates a demo project, so you can log in as `demo@example.com` / `langfuse-dev` or point any Langfuse SDK at the bundled keys (`pk-lf-1234567890` / `sk-lf-1234567890`) right away. Those values are insecure dev defaults — for a real deployment start from `.env.prod.example` and set your own secrets, including a GreptimeDB password (`GREPTIME_PASSWORD`) to turn on enforced auth on the analytics store. Full guide: [deployment](docs/deployment.md).
+Open <http://localhost:3000>. The quickstart env auto-creates a demo project with login `admin@admin.com` / `admin123` (both fields are prefilled on the sign-in page when `LANGFUSE_INIT_USER_EMAIL` / `LANGFUSE_INIT_USER_PASSWORD` are set — just click Sign in), or you can point any Langfuse SDK at the bundled keys (`pk-lf-1234567890` / `sk-lf-1234567890`) right away. Note: changing `LANGFUSE_INIT_USER_*` on an already-initialized database creates the new email user on next startup (if not yet present) rather than resetting an existing user's password. Those values are insecure dev defaults — for a real deployment start from `.env.prod.example` and set your own secrets, including a GreptimeDB password (`GREPTIME_PASSWORD`) to turn on enforced auth on the analytics store. Full guide: [deployment](docs/deployment.md).
 
 To build the standalone image from the checkout instead of pulling the published image:
 
 ```bash
-docker compose -f docker-compose.standalone.yml up -d
+OPENFUSE_STANDALONE_IMAGE=openfuse-standalone:local \
+  docker compose -f docker-compose.standalone.yml up -d --build
 ```
 
 ### Split web + worker
@@ -90,16 +91,16 @@ Before you depend on it, skim [Known limitations](docs/known-limitations.md): a 
 
 ## Published images
 
-Release images are published to Docker Hub on each `v*` tag:
+Web and worker images are published to Docker Hub on each `v*` tag, and the standalone image is published on GitHub Container Registry (GHCR):
 
 - [`tma1ai/openfuse-web`](https://hub.docker.com/r/tma1ai/openfuse-web)
 - [`tma1ai/openfuse-worker`](https://hub.docker.com/r/tma1ai/openfuse-worker)
-- [`tma1ai/openfuse-standalone`](https://hub.docker.com/r/tma1ai/openfuse-standalone) — web + worker in one container, for single-node self-hosting
+- [`ghcr.io/tsint/openfuse-standalone`](https://ghcr.io/tsint/openfuse-standalone) — web + worker in one container, for single-node self-hosting
 
-The current preview is `1.0.0-beta.1`. To run the standalone image instead of building locally, pin a tag in `.env`:
+To run the standalone image instead of building locally, pin its tag in `.env`:
 
 ```bash
-OPENFUSE_STANDALONE_IMAGE=tma1ai/openfuse-standalone:1.0.0-beta.1
+OPENFUSE_STANDALONE_IMAGE=ghcr.io/tsint/openfuse-standalone:v1.0.1
 ```
 
 and start with:

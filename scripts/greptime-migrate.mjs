@@ -140,8 +140,8 @@ const applyMigrations = async () => {
       try {
         // ALTER DATABASE must use the UNQUOTED, regex-validated identifier: GreptimeDB forwards a
         // backtick-quoted ObjectName here as the literal schema name (the quotes become part of the
-        // name), so `openfuse` fails with errno 1210 "Failed to find schema". Verified against
-        // v1.1.1; same contract as retention.ts. (CREATE/USE DATABASE above do accept the quoted form.)
+        // name), so `openfuse` fails with "Failed to find schema". Verified against v1.1.1 and
+        // v1.3.3; same contract as retention.ts. (CREATE/USE DATABASE above do accept the quoted form.)
         await connection.query(
           `ALTER DATABASE ${config.database} SET 'ttl'='${config.ttl}'`,
         );

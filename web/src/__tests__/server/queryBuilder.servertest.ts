@@ -1691,8 +1691,16 @@ describe("queryBuilder", () => {
         result.data = await executeQuery(projectId, query);
 
         expect(result.data).toHaveLength(2);
-        expect(result.data[0].name).toBe("trace-with-metadata-1");
-        expect(Number(result.data[0].count_count)).toBe(1);
+        // orderBy is null and both groups tie on count=1, so default metric-desc
+        // ordering leaves their relative order unspecified (differs on GT v1.3.3).
+        const sorted = [...result.data].sort((a, b) =>
+          a.name.localeCompare(b.name),
+        );
+        expect(sorted.map((r) => r.name)).toEqual([
+          "trace-with-metadata-1",
+          "trace-with-metadata-2",
+        ]);
+        expect(Number(sorted[0].count_count)).toBe(1);
       });
     });
 

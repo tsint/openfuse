@@ -54,22 +54,23 @@ LLM trace 本质就是可观测性数据：带高基数上下文的、带时间�
 
 ## 5 分钟快速开始（Docker Compose）
 
-需要 Docker 和 Docker Compose。最快的方式是单个 `openfuse-standalone` 容器——web + worker 跑在一个进程里——再接上 Postgres、Redis、GreptimeDB。两套 schema 在启动时自动迁移，对象存储默认关闭。
+需要 Docker 和 Docker Compose。最快的方式是直接拉取单个发布镜像 `ghcr.io/tsint/openfuse-standalone:v1.0.1`——web + worker 跑在一个进程里——再接上 Postgres、Redis、GreptimeDB。两套 schema 在启动时自动迁移，对象存储默认关闭。
 
 ```bash
 git clone https://github.com/tma1-ai/openfuse.git
 cd openfuse
 cp .env.quickstart.example .env
-OPENFUSE_STANDALONE_IMAGE=tma1ai/openfuse-standalone:1.0.0-beta.1 \
+OPENFUSE_STANDALONE_IMAGE=ghcr.io/tsint/openfuse-standalone:v1.0.1 \
   docker compose -f docker-compose.standalone.yml up -d --pull always
 ```
 
-打开 <http://localhost:3000>。quickstart 的 env 会自动创建一个 demo project，所以你可以直接用 `demo@example.com` / `langfuse-dev` 登录，或者把任意 Langfuse SDK 指向内置的 key（`pk-lf-1234567890` / `sk-lf-1234567890`）。这些是不安全的 dev 默认值——正式部署请从 `.env.prod.example` 出发、自己生成 secret，并为分析存储设置 GreptimeDB 密码（`GREPTIME_PASSWORD`）以开启强制鉴权。完整指南见[部署文档](docs/deployment.md)。
+打开 <http://localhost:3000>。quickstart 的 env 会自动创建一个 demo project，默认账号为 `admin@admin.com` / `admin123`——只要设置了 `LANGFUSE_INIT_USER_EMAIL` / `LANGFUSE_INIT_USER_PASSWORD`，登录页就会自动填好邮箱和密码，直接点 Sign in（或按回车）即可。也可以把任意 Langfuse SDK 指向内置的 key（`pk-lf-1234567890` / `sk-lf-1234567890`）。注意：`LANGFUSE_INIT_*` 只在对应邮箱用户尚不存在时创建用户；对已有数据库改密码变量不会重置已存在用户的密码。这些是不安全的 dev 默认值——正式部署请从 `.env.prod.example` 出发、自己生成 secret，并为分析存储设置 GreptimeDB 密码（`GREPTIME_PASSWORD`）以开启强制鉴权。完整指南见[部署文档](docs/deployment.md)。
 
 如果要从当前 checkout 本地构建 standalone 镜像，而不是拉发布镜像：
 
 ```bash
-docker compose -f docker-compose.standalone.yml up -d
+OPENFUSE_STANDALONE_IMAGE=openfuse-standalone:local \
+  docker compose -f docker-compose.standalone.yml up -d --build
 ```
 
 ### 拆分 web + worker
@@ -90,16 +91,16 @@ Openfuse 处于 **beta**，正在向稳定版打磨。ClickHouse → GreptimeDB 
 
 ## 已发布镜像
 
-每打一个 `v*` tag，CI 会把发布镜像推到 Docker Hub：
+web 和 worker 镜像在每次打 `v*` tag 时由 CI 推到 Docker Hub，standalone 镜像发布在 GitHub Container Registry（GHCR）：
 
 - [`tma1ai/openfuse-web`](https://hub.docker.com/r/tma1ai/openfuse-web)
 - [`tma1ai/openfuse-worker`](https://hub.docker.com/r/tma1ai/openfuse-worker)
-- [`tma1ai/openfuse-standalone`](https://hub.docker.com/r/tma1ai/openfuse-standalone)——web + worker 一个容器，用于单机自托管
+- [`ghcr.io/tsint/openfuse-standalone`](https://ghcr.io/tsint/openfuse-standalone)——web + worker 一个容器，用于单机自托管
 
-当前预览版是 `1.0.0-beta.1`。要直接跑 standalone 发布镜像而不是本地 build，在 `.env` 里固定一个 tag：
+要直接跑 standalone 发布镜像而不是本地 build，在 `.env` 里固定 tag：
 
 ```bash
-OPENFUSE_STANDALONE_IMAGE=tma1ai/openfuse-standalone:1.0.0-beta.1
+OPENFUSE_STANDALONE_IMAGE=ghcr.io/tsint/openfuse-standalone:v1.0.1
 ```
 
 然后启动：

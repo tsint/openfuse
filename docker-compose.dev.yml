@@ -6,7 +6,7 @@ services:
     # The entrypoint wrapper loads docker/greptimedb/config.toml as a tuning starting point.
     # Local dev leaves GREPTIME_PASSWORD empty, so auth stays off; set it to exercise
     # enforced static auth locally.
-    image: docker.io/greptime/greptimedb:v1.1.1
+    image: docker.io/greptime/greptimedb:v1.3.3
     container_name: ${GREPTIME_CONTAINER_NAME:-langfuse-greptimedb}
     entrypoint: ["/bin/sh", "/usr/local/bin/openfuse-greptime-entrypoint.sh"]
     environment:

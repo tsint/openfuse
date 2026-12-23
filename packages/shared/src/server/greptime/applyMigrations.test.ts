@@ -4,7 +4,7 @@ import { isIdempotentReapplyError } from "./applyMigrations";
 
 describe("isIdempotentReapplyError", () => {
   it("tolerates GreptimeDB errno 1060 (column already exists on ADD COLUMN re-run)", () => {
-    // Shape verified against GreptimeDB v1.1.1 over the MySQL wire: re-running
+    // Shape verified against GreptimeDB v1.1.1 and v1.3.3 over the MySQL wire: re-running
     // `ALTER TABLE ... ADD COLUMN` on an existing column yields errno 1060.
     const error = Object.assign(
       new Error(

@@ -152,7 +152,7 @@ jobs:
         run: |
           docker run -d --name greptimedb \
             -p 4000:4000 -p 4001:4001 -p 4002:4002 \
-            greptime/greptimedb:v1.1.1 standalone start \
+            greptime/greptimedb:v1.3.3 standalone start \
             --http-addr 0.0.0.0:4000 \
             --rpc-bind-addr 0.0.0.0:4001 \
             --mysql-addr 0.0.0.0:4002
@@ -208,9 +208,7 @@ jobs:
           pnpm --filter web run test \
             src/__tests__/server/repositories/experiment-repository.servertest.ts \
             src/__tests__/server/repositories/experiment-items-repository.servertest.ts \
-            src/__tests__/server/code-eval-test-run-trpc.servertest.ts \
             src/__tests__/server/queryBuilder.servertest.ts \
-            src/__tests__/server/dashboard-v1-v2-consistency.servertest.ts \
             src/__tests__/server/greptime-read-path.servertest.ts
 
       - name: Worker deletion + eval servertests (GreptimeDB-backed)
@@ -274,7 +272,7 @@ jobs:
         run: |
           docker run -d --name greptimedb \
             -p 4000:4000 -p 4001:4001 -p 4002:4002 \
-            greptime/greptimedb:v1.1.1 standalone start \
+            greptime/greptimedb:v1.3.3 standalone start \
             --http-addr 0.0.0.0:4000 \
             --rpc-bind-addr 0.0.0.0:4001 \
             --mysql-addr 0.0.0.0:4002

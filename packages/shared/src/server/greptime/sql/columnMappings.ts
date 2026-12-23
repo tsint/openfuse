@@ -87,7 +87,7 @@ export const tracesTableGreptimeColumnDefinitions: GreptimeColumnMappings = [
   { uiTableName: "Output Tokens", uiTableId: "outputTokens", greptimeTableName: "observations", greptimeSelect: "o.usage_output" }, // prettier-ignore
   { uiTableName: "Total Tokens", uiTableId: "totalTokens", greptimeTableName: "observations", greptimeSelect: "o.usage_total" }, // prettier-ignore
   { uiTableName: "Tokens", uiTableId: "tokens", greptimeTableName: "observations", greptimeSelect: "o.usage_total" }, // prettier-ignore
-  { uiTableName: "Latency (s)", uiTableId: "latency", greptimeTableName: "observations", greptimeSelect: "o.latency_milliseconds / 1000" }, // prettier-ignore
+  { uiTableName: "Latency (s)", uiTableId: "latency", greptimeTableName: "observations", greptimeSelect: "o.latency_milliseconds / 1000.0" }, // prettier-ignore
   { uiTableName: "Input Cost ($)", uiTableId: "inputCost", greptimeTableName: "observations", greptimeSelect: "o.cost_input" }, // prettier-ignore
   { uiTableName: "Output Cost ($)", uiTableId: "outputCost", greptimeTableName: "observations", greptimeSelect: "o.cost_output" }, // prettier-ignore
   { uiTableName: "Total Cost ($)", uiTableId: "totalCost", greptimeTableName: "observations", greptimeSelect: "o.cost_total" }, // prettier-ignore

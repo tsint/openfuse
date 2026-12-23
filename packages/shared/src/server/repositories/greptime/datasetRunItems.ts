@@ -8,6 +8,7 @@ import { datasetRunItemsTableCols } from "../../../tableDefinitions/datasetRunIt
 import { greptimeQuery } from "../../greptime/client";
 import { createGreptimeFilterFromFilterState } from "../../greptime/sql/factory";
 import { FilterList } from "../../greptime/sql/greptime-filter";
+import { joinBalancedOr } from "../../greptime/sql/booleanTree";
 import { greptimeOrderBySql } from "../../greptime/sql/orderby";
 import {
   datasetRunItemsTableGreptimeColumnDefinitions,
@@ -582,7 +583,7 @@ const getQualifyingDatasetItemsGreptime = async <T>(opts: {
 
   const innerWhere = [
     scope.sql,
-    orParts.length ? `(${orParts.join(" OR ")})` : "",
+    orParts.length ? `(${joinBalancedOr(orParts)})` : "",
   ]
     .filter(Boolean)
     .join(" AND ");

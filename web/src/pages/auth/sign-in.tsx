@@ -35,6 +35,7 @@ import { CloudPrivacyNotice } from "@/src/features/auth/components/AuthCloudPriv
 import { CloudRegionSwitch } from "@/src/features/auth/components/AuthCloudRegionSwitch";
 import { PasswordInput } from "@/src/components/ui/password-input";
 import { isEmailVerificationRequired } from "@/src/features/auth-credentials/lib/credentialsUtils";
+import { getCredentialPrefill } from "@/src/features/auth/lib/credentialPrefill";
 import { Code, Key } from "lucide-react";
 import { useRouter } from "next/router";
 import { captureException } from "@sentry/nextjs";
@@ -91,6 +92,7 @@ export type PageProps = {
   runningOnHuggingFaceSpaces: boolean;
   signUpDisabled: boolean;
   emailVerificationRequired: boolean;
+  credentialPrefill?: { email: string; password: string } | null;
 };
 
 // Also used in src/pages/auth/sign-up.tsx
@@ -177,6 +179,12 @@ export const getServerSideProps: GetServerSideProps<PageProps> = async () => {
       },
       signUpDisabled: env.AUTH_DISABLE_SIGNUP === "true",
       emailVerificationRequired: isEmailVerificationRequired(),
+      credentialPrefill: getCredentialPrefill({
+        credentialsEnabled: env.AUTH_DISABLE_USERNAME_PASSWORD !== "true",
+        isCloud: Boolean(env.NEXT_PUBLIC_LANGFUSE_CLOUD_REGION),
+        email: env.LANGFUSE_INIT_USER_EMAIL,
+        password: env.LANGFUSE_INIT_USER_PASSWORD,
+      }),
       runningOnHuggingFaceSpaces: env.NEXTAUTH_URL?.replace(
         "/api/auth",
         "",
@@ -536,6 +544,7 @@ export default function SignIn({
   authProviders,
   signUpDisabled,
   runningOnHuggingFaceSpaces,
+  credentialPrefill,
 }: PageProps) {
   const router = useRouter();
   useHuggingFaceRedirect(runningOnHuggingFaceSpaces);
@@ -605,8 +614,8 @@ export default function SignIn({
   const credentialsForm = useForm({
     resolver: zodResolver(credentialAuthForm),
     defaultValues: {
-      email: emailParam ?? "",
-      password: "",
+      email: emailParam ?? credentialPrefill?.email ?? "",
+      password: credentialPrefill?.password ?? "",
     },
   });
   async function onCredentialsSubmit(

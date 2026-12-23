@@ -292,7 +292,7 @@ describe("remapObsAggregateFilter", () => {
       ["totalTokens", "COALESCE(o.usage_total, 0)"],
       ["inputCost", "COALESCE(o.cost_input, 0)"],
       ["totalCost", "COALESCE(o.cost_total, 0)"],
-      ["latency", "COALESCE(o.latency_milliseconds / 1000, 0)"],
+      ["latency", "COALESCE(o.latency_milliseconds / 1000.0, 0)"],
     ];
     for (const [uiTableId, expected] of cases) {
       const out = remapObsAggregateFilter(

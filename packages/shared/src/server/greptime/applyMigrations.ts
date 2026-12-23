@@ -27,7 +27,7 @@ const MIGRATIONS_DIR = path.resolve(__dirname, "../../../greptime/migrations");
  * Without a migration ledger the runner re-applies every `.sql` on each bootstrap, so the statements
  * must be safe to re-run. Today they already are — `CREATE TABLE IF NOT EXISTS`, the declarative
  * `ALTER TABLE ... MODIFY COLUMN ... SET <kind> INDEX` (re-setting an index is a no-op), and the
- * idempotent `ALTER DATABASE ... SET 'ttl'` (all verified against GreptimeDB v1.1.1 over the MySQL
+ * idempotent `ALTER DATABASE ... SET 'ttl'` (all verified against GreptimeDB v1.1.1 and v1.3.3 over the MySQL
  * wire). The one common non-idempotent shape is a future `ALTER TABLE ... ADD COLUMN`, which
  * GreptimeDB rejects on re-run with errno 1060 (ER_DUP_FIELDNAME / "TableColumnExists"). Tolerating
  * exactly that error keeps re-runs safe while every other error still fails loud. The decoupled

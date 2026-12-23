@@ -389,7 +389,7 @@ export const getTracesTableMetricsGreptime = async (
         t.id AS id,
         t.project_id AS project_id,
         t.timestamp AS timestamp,
-        o.latency_milliseconds / 1000 AS latency,
+        o.latency_milliseconds / 1000.0 AS latency,
         o.aggregated_level AS level,
         o.error_count AS error_count,
         o.warning_count AS warning_count,

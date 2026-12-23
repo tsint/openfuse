@@ -8,7 +8,7 @@ For local development (no app containers), see [development](development.md). Fo
 
 There are two starting points:
 
-- **Evaluation / quickstart** — `cp .env.quickstart.example .env`. This ships working dev defaults (insecure, public) plus an auto-provisioned demo project, so the bundled Compose files boot with zero edits. Do not use it on a network you do not control.
+- **Evaluation / quickstart** — `cp .env.quickstart.example .env`. This ships working dev defaults (insecure, public) plus an auto-provisioned demo project (`admin@admin.com` / `admin123`), so the bundled Compose files boot with zero edits. Because `LANGFUSE_INIT_USER_EMAIL` and `LANGFUSE_INIT_USER_PASSWORD` are set, the sign-in page prefills both fields automatically. Do not use it on a network you do not control.
 - **Real deployment** — `cp .env.prod.example .env`, then set your own values for the secrets below.
 
 | Variable                              | Purpose                                                              | How to set                                                                                                                     |
@@ -47,7 +47,7 @@ GreptimeDB only enforces credentials when it is started with a [static user prov
 
 ### GreptimeDB server config
 
-The fork ships a small server config at `docker/greptimedb/config.toml`, mounted read-only and passed via `--config-file`. It keeps GreptimeDB's defaults and carries commented performance-tuning hints (cache and write-buffer sizes default to `Auto`, sized from machine memory — right for a single node). Tune it per the [GreptimeDB performance-tuning guide](https://docs.greptime.com/user-guide/deployments-administration/performance-tuning/performance-tuning-tips/); see also [operations](operations.md).
+The fork ships a small server config at `docker/greptimedb/config.toml`, mounted read-only and passed via `--config-file`. It keeps GreptimeDB's defaults (plus `scan_memory_limit = "unlimited"`, overriding v1.3's 25%-of-memory default so wide dashboard scans don't fail on quota) and carries commented performance-tuning hints (cache and write-buffer sizes default to `Auto`, sized from machine memory — right for a single node). Tune it per the [GreptimeDB performance-tuning guide](https://docs.greptime.com/user-guide/deployments-administration/performance-tuning/performance-tuning-tips/); see also [operations](operations.md).
 
 ### Object storage is optional
 
@@ -107,27 +107,28 @@ There are two topologies. Both read the same `.env`, both auto-migrate on startu
 
 ### Single container (standalone) — start here
 
-`tma1ai/openfuse-standalone` runs **both** the web server and the worker in one container under a process supervisor — the GreptimeDB-standalone analogue for Openfuse. `docker-compose.standalone.yml` wires it to Postgres, Redis, and GreptimeDB.
+`ghcr.io/tsint/openfuse-standalone` runs **both** the web server and the worker in one container under a process supervisor — the GreptimeDB-standalone analogue for Openfuse. `docker-compose.standalone.yml` wires it to Postgres, Redis, and GreptimeDB.
 
-Run the published image:
+Run the published image from GHCR:
 
 ```bash
-OPENFUSE_STANDALONE_IMAGE=tma1ai/openfuse-standalone:1.0.0-beta.1 \
+OPENFUSE_STANDALONE_IMAGE=ghcr.io/tsint/openfuse-standalone:v1.0.1 \
   docker compose -f docker-compose.standalone.yml up -d --pull always
 ```
 
 Then open <http://localhost:3000>.
 
-Or build from this repo:
+Or build from this repo (the inline image override forces `openfuse-standalone:local` even if `.env` pins a published tag, and `--build` rebuilds it):
 
 ```bash
-docker compose -f docker-compose.standalone.yml up -d
+OPENFUSE_STANDALONE_IMAGE=openfuse-standalone:local \
+  docker compose -f docker-compose.standalone.yml up -d --build
 ```
 
 The supervisor treats the two processes as one unit: if either exits, the container stops so your restart policy restarts the whole thing. To keep the image tag across restarts, put this in `.env`:
 
 ```bash
-OPENFUSE_STANDALONE_IMAGE=tma1ai/openfuse-standalone:1.0.0-beta.1
+OPENFUSE_STANDALONE_IMAGE=ghcr.io/tsint/openfuse-standalone:v1.0.1
 ```
 
 ### Split web + worker (`docker-compose.yml`)
@@ -152,7 +153,7 @@ The split Compose file defines both `build:` and `image:` for web/worker, so `--
 
 ### Published images and tags
 
-Images are published to Docker Hub by the `release-images.yml` workflow on each `v*` git tag: [`tma1ai/openfuse-web`](https://hub.docker.com/r/tma1ai/openfuse-web), [`tma1ai/openfuse-worker`](https://hub.docker.com/r/tma1ai/openfuse-worker), [`tma1ai/openfuse-standalone`](https://hub.docker.com/r/tma1ai/openfuse-standalone). The current preview is `1.0.0-beta.1`. A `v*` tag always publishes the exact semver (e.g. `1.0.0-beta.1`) and a commit-SHA tag. The floating `major.minor` and `major` tags and `latest` are published only for stable releases — the workflow skips all of them for any SemVer pre-release (`-alpha` / `-beta` / `-rc`), which get only the exact `{{version}}` and commit-SHA tags. So during the beta, `latest` does not move; pin an explicit tag. To upgrade later, bump the pinned tag and re-run `docker compose up -d --pull always`.
+Web and worker images are published to Docker Hub by the `release-images.yml` workflow on each `v*` git tag: [`tma1ai/openfuse-web`](https://hub.docker.com/r/tma1ai/openfuse-web) and [`tma1ai/openfuse-worker`](https://hub.docker.com/r/tma1ai/openfuse-worker). The standalone image is distributed on GHCR at [`ghcr.io/tsint/openfuse-standalone`](https://ghcr.io/tsint/openfuse-standalone) (pinned to `v1.0.1` in the examples above). A `v*` tag on Docker Hub always publishes the exact semver (e.g. `1.0.0-beta.1`) and a commit-SHA tag. The floating `major.minor` and `major` tags and `latest` are published only for stable releases — the workflow skips all of them for any SemVer pre-release (`-alpha` / `-beta` / `-rc`), which get only the exact `{{version}}` and commit-SHA tags. So during the beta, `latest` does not move; pin an explicit tag. To upgrade later, bump the pinned tag and re-run `docker compose up -d --pull always`.
 
 ## 4. Verify and persist
 
