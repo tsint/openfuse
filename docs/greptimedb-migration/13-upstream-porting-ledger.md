@@ -43,23 +43,24 @@ diff before porting. High-confidence buckets (`done`, agent `drop`, CI
 
 ## Done (this branch)
 
-| Commit      | Subject                                                                   | Note                             |
-| ----------- | ------------------------------------------------------------------------- | -------------------------------- |
-| `dea1cf8a1` | fix(llm): route Vertex Claude through Anthropic client (#14388)           | Ported as A.                     |
-| `98eb8d3e4` | fix(tracing): send batchIO I/O queries as POST to avoid HTTP 431 (#14393) | Ported as B (3 fork call sites). |
-| `c5f1090ee` | fix: oversized response bodies → 4xx (#14398)                             | Ported as C.                     |
+| Commit      | Subject                                                                                         | Note                                                                        |
+| ----------- | ----------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| `dea1cf8a1` | fix(llm): route Vertex Claude through Anthropic client (#14388)                                 | Ported as A.                                                                |
+| `98eb8d3e4` | fix(tracing): send batchIO I/O queries as POST to avoid HTTP 431 (#14393)                       | Ported as B (3 fork call sites).                                            |
+| `c5f1090ee` | fix: oversized response bodies → 4xx (#14398)                                                   | Ported as C.                                                                |
+| `4b99ac377` | fix(blob-storage): trim credentials before encryption to prevent SignatureDoesNotMatch (#14314) | Cherry-picked as `57afd7f59`.                                               |
+| `37e0bb928` | fix(chatml): guard against null scope in provider adapter detection (#14308)                    | Cherry-picked as `f9a35835a`.                                               |
+| `612725c49` | fix(api): don't let scores value operator override timestamp filters (#14217)                   | Cherry-picked as `9b5885322` (TS filter builder shared with Greptime path). |
 
 ## must-port — high priority (silent failures / security / availability)
 
-| Commit      | Subject                                                                                         | Note                                                  |
-| ----------- | ----------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
-| `c753ff5db` | fix: S3/MinIO event storage fails silently when observation IDs exceed ext4 NAME_MAX (#14090)   | Silent data loss on self-hosted object storage.       |
-| `4b99ac377` | fix(blob-storage): trim credentials before encryption to prevent SignatureDoesNotMatch (#14314) | Broken blob export auth.                              |
-| `37e0bb928` | fix(chatml): guard against null scope in provider adapter detection (#14308)                    | LLM null-guard.                                       |
-| `f23edbcf0` | fix(mcp): add allowed hosts to be set (#14270)                                                  | MCP host allowlist (SSRF-adjacent).                   |
-| `eab19e4dc` | fix(callouts): ratelimits should fail open (#14329)                                             | Availability: rate-limit path should not fail closed. |
-| `543465bcd` | fix(worker): throttle Mixpanel integration exports (#13958)                                     | Export throttling robustness.                         |
-| `00a54b1f2` | fix(slack): prepend basePath to OAuth callback redirects (#14397)                               | basePath correctness for self-hosted.                 |
+| Commit      | Subject                                                                                       | Note                                                  |
+| ----------- | --------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
+| `c753ff5db` | fix: S3/MinIO event storage fails silently when observation IDs exceed ext4 NAME_MAX (#14090) | Silent data loss on self-hosted object storage.       |
+| `f23edbcf0` | fix(mcp): add allowed hosts to be set (#14270)                                                | MCP host allowlist (SSRF-adjacent).                   |
+| `eab19e4dc` | fix(callouts): ratelimits should fail open (#14329)                                           | Availability: rate-limit path should not fail closed. |
+| `543465bcd` | fix(worker): throttle Mixpanel integration exports (#13958)                                   | Export throttling robustness.                         |
+| `00a54b1f2` | fix(slack): prepend basePath to OAuth callback redirects (#14397)                             | basePath correctness for self-hosted.                 |
 
 ## must-port — build / validation
 
@@ -106,7 +107,6 @@ repository. The _concern_ may still apply, but the patch does not port straight.
 | `f8f1c6db0` | perf(observations-v2): LEFT ANY JOIN, remove shadow query (#14395)                  | CH observations-v2.                                                                                                                        |
 | `a3b6bf60d` | perf: restrict scores subquery to trace IDs in dataset-runs CTEs (#14259)           | CH CTE.                                                                                                                                    |
 | `de483b32b` | perf(api): redundant timestamp bound on scores v3 cursor for index pruning (#14230) | CH index pruning; the _timestamp-bound_ idea is directly relevant to the fork's Greptime TIME INDEX pruning (cf. sessions time-bound bug). |
-| `612725c49` | fix(api): don't let scores value operator override timestamp filters (#14217)       | Filter-builder correctness `[review]`.                                                                                                     |
 | `f887b3dae` | fix: gate sessions events session_id pushdown on 'any of' operator (#14202)         | Sessions pushdown `[review]`.                                                                                                              |
 | `580888180` | fix(sessions): time sorting by createdAt (#14370)                                   | Sessions ordering `[review]`.                                                                                                              |
 | `c8860d155` | fix(media): drop media link foreign keys (#14170)                                   | Postgres migration; check fork media schema `[review]`.                                                                                    |
