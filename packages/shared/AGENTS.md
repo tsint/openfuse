@@ -31,6 +31,7 @@ Use root [AGENTS.md](../../AGENTS.md) for monorepo-level rules.
 - Queue payload schemas: `src/server/queues.ts`
 - Queue helpers: `src/server/redis/*`
 - Dashboard/monitor query feature (data model + server-only builder/executor): `src/features/query/*`
+- GreptimeDB stale trace time_index cleanup helper (also server-barrel exported): `src/server/greptime/projectionCleanup.ts`
 - Postgres schema: `prisma/schema.prisma`
 - For unstable public eval APIs, the public `evaluatorId` is currently the
   exact `EvalTemplate.id`. Latest-version family grouping is derived from

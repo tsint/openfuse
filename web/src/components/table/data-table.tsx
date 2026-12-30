@@ -222,6 +222,23 @@ export function DataTable<TData extends object, TValue>({
     [columns],
   );
 
+  // Duplicate row ids (e.g. duplicate trace ids from a projection read) must not collide as
+  // React keys on <TableRowComponent>: duplicate sibling keys break React's DOM reconciliation
+  // and leave stale rows behind. Keep plain ids unique-only and disambiguate colliding ones by index.
+  const duplicateRowIds = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const row of data.data ?? []) {
+      if ("id" in row && typeof row.id === "string") {
+        counts.set(row.id, (counts.get(row.id) ?? 0) + 1);
+      }
+    }
+    const duplicates = new Set<string>();
+    for (const [id, count] of counts) {
+      if (count > 1) duplicates.add(id);
+    }
+    return duplicates;
+  }, [data.data]);
+
   const table = useReactTable({
     data: data.data ?? [],
     columns,
@@ -242,7 +259,9 @@ export function DataTable<TData extends object, TValue>({
     onColumnVisibilityChange: onColumnVisibilityChange,
     getRowId: (row, index) => {
       if ("id" in row && typeof row.id === "string") {
-        return row.id;
+        return duplicateRowIds.has(row.id)
+          ? `${row.id}__duplicate_${index}`
+          : row.id;
       } else {
         return index.toString();
       }

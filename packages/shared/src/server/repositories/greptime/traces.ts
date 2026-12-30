@@ -35,6 +35,7 @@ import {
   greptimeTraceSelect,
 } from "./converters";
 import {
+  dedupedTracesSubquerySql,
   deriveTraceMinTimestamp,
   greptimeDayBounds,
   greptimeInClause,
@@ -57,9 +58,9 @@ import { type ScoreGrain } from "../../greptime/sql/greptime-filter";
 
 /**
  * GreptimeDB core trace reads (04-read-path.md, P1). These replace the legacy ClickHouse
- * `traces FINAL / LIMIT 1 BY id` reads with a plain SELECT on the merged `last_non_null` projection,
- * filtered to live rows (`is_deleted = false`). Signatures mirror `repositories/traces.ts`; the
- * public functions delegate here.
+ * `traces FINAL / LIMIT 1 BY id` reads with a deduplicated SELECT over the `last_non_null` projection
+ * (one row per id via `dedupedTracesSubquerySql`, then `is_deleted = false` and caller filters).
+ * Signatures mirror `repositories/traces.ts`; the public functions delegate here.
  */
 
 export const getTracesByIds = async (
@@ -104,7 +105,7 @@ export const getTracesBySessionId = async (
   timestamp?: Date,
 ) => {
   if (sessionIds.length === 0) return [];
-  const sessionList = greptimeInClause("session_id", sessionIds, "sid");
+  const sessionList = greptimeInClause("traces.session_id", sessionIds, "sid");
   const records = await measureAndReturn({
     operationName: "getTracesBySessionId",
     projectId,
@@ -120,11 +121,11 @@ export const getTracesBySessionId = async (
       greptimeQuery<Record<string, unknown>>({
         query: `
           SELECT ${greptimeTraceSelect()}
-          FROM traces
+          FROM ${dedupedTracesSubquerySql()} traces
           WHERE ${sessionList.sql}
-            AND project_id = :projectId
-            ${timestamp ? "AND timestamp >= :ts" : ""}
-            AND ${notDeleted()}`,
+            AND traces.project_id = :projectId
+            ${timestamp ? "AND traces.timestamp >= :ts" : ""}
+            AND ${notDeleted("traces")}`,
         params: input.params,
         readOnly: true,
       }),
@@ -220,11 +221,11 @@ export const getTracesIdentifierForSessionFromTracesTable = async (
       }>({
         query: `
           SELECT id, user_id, name, timestamp, environment
-          FROM traces
-          WHERE project_id = :projectId
-            AND session_id = :sessionId
-            AND ${notDeleted()}
-          ORDER BY timestamp ASC`,
+          FROM ${dedupedTracesSubquerySql()} traces
+          WHERE traces.project_id = :projectId
+            AND traces.session_id = :sessionId
+            AND ${notDeleted("traces")}
+          ORDER BY traces.timestamp ASC`,
         params: { projectId, sessionId },
         readOnly: true,
       }),
@@ -326,7 +327,7 @@ export const getTracesGroupedByName = async (
   return greptimeQuery<{ name: string; count: string }>({
     query: `
       SELECT name AS name, count(*) AS count
-      FROM traces t
+      FROM ${dedupedTracesSubquerySql()} t
       WHERE t.project_id = :projectId
         AND t.name IS NOT NULL
         AND t.name != ''
@@ -375,7 +376,7 @@ const groupedByColumn = async (params: {
   return greptimeQuery<{ [k: string]: string }>({
     query: `
       SELECT ${params.selectCol}, count(*) AS count
-      FROM traces t
+      FROM ${dedupedTracesSubquerySql()} t
       WHERE ${filterRes.query}
         AND ${params.whereCol} IS NOT NULL
         AND ${params.whereCol} != ''
@@ -384,7 +385,13 @@ const groupedByColumn = async (params: {
       GROUP BY ${params.groupBy}
       ORDER BY count DESC
       ${paginate}`,
-    params: { ...filterRes.params, ...search.params },
+    // `projectId` is also referenced inside dedupedTracesSubquerySql (`tracesFilter` binds project_id
+    // under a random filter param name, so pass projectId explicitly for the subquery reference).
+    params: {
+      projectId: params.projectId,
+      ...filterRes.params,
+      ...search.params,
+    },
     readOnly: true,
   });
 };
@@ -1106,7 +1113,7 @@ export const generateTracesForPublicApi = async ({
       SELECT ${greptimeTraceSelect({ prefix: "t", excludeIo: !includeIo, excludeMetadata: !includeIo })}
         ${needObsCte ? ", o.observation_ids AS observation_ids, o.cost_total AS rollup_total_cost, o.latency_milliseconds AS rollup_latency_ms" : ""}
         ${includeScores ? ", sc.score_ids AS score_ids" : ""}
-      FROM traces t
+      FROM ${dedupedTracesSubquerySql()} t
       ${joinObs ? "LEFT JOIN observations_stats o ON t.id = o.trace_id AND t.project_id = o.project_id" : ""}
       ${includeScores ? "LEFT JOIN score_stats sc ON t.id = sc.trace_id AND t.project_id = sc.project_id" : ""}
       WHERE t.project_id = :projectId AND ${notDeleted("t")}
@@ -1170,7 +1177,7 @@ export const getTracesCountForPublicApi = async ({
     query: `
       ${hasObsFilter ? `WITH ${buildObservationsStatsCte({ lookbackParam: obsLowerBound ? "obsLowerBound" : undefined })}` : ""}
       SELECT count(*) AS count
-      FROM traces t
+      FROM ${dedupedTracesSubquerySql()} t
       ${hasObsFilter ? "LEFT JOIN observations_stats o ON t.id = o.trace_id AND t.project_id = o.project_id" : ""}
       WHERE t.project_id = :projectId AND ${notDeleted("t")}
         ${rest.query ? `AND ${rest.query}` : ""}

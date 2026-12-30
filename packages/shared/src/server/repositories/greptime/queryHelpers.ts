@@ -17,6 +17,27 @@ export const notDeleted = (prefix?: string): string =>
   `${prefix ? `${prefix}.` : ""}${quoteIdent("is_deleted")} = false`;
 
 /**
+ * Deduplicated `traces` relation (one row per `(project_id, id)`).
+ *
+ * `traces` is a `last_non_null` projection keyed physically by `(project_id, id, timestamp)` because
+ * `timestamp` is the TIME INDEX. A late-arriving earlier trace event can move the merged trace's
+ * `timestamp` before the stale physical row is cleaned up, leaving two rows for one trace id.
+ * Pick the latest snapshot per id (`updated_at DESC, timestamp DESC`) and let callers apply trace
+ * filters on the outer alias (`t` / `traces`) so filters never match a stale superseded row.
+ *
+ * Only `project_id` (and optional `innerWhereExtraSql` time-index bounds) is pushed inside the
+ * window function so `project_id` pruning still applies.
+ */
+export const dedupedTracesSubquerySql = (opts?: {
+  innerWhereExtraSql?: string;
+}): string =>
+  `(SELECT * FROM (
+    SELECT traces.*, ROW_NUMBER() OVER (PARTITION BY traces.project_id, traces.id ORDER BY traces.updated_at DESC, traces.timestamp DESC) AS _dedup_rn
+    FROM traces traces
+    WHERE traces.project_id = :projectId${opts?.innerWhereExtraSql ?? ""}
+  ) WHERE _dedup_rn = 1)`;
+
+/**
  * Expand an array into a named IN-list (mysql2 does not splice arrays into named placeholders).
  * Empty list -> `1 = 0` (matches nothing), so callers that must short-circuit should guard before.
  */

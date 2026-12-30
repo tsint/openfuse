@@ -63,6 +63,7 @@ export * from "./greptime/schemaUtils";
 export * from "./greptime/rawEvents";
 export * from "./greptime/converters";
 export * from "./greptime/deletion";
+export * from "./greptime/projectionCleanup";
 export * from "./greptime/ingest/tableSchemas";
 export * from "./greptime/ingest/rowBuilders";
 export * from "./greptime/ingest/writeErrors";

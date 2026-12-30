@@ -1,6 +1,7 @@
 import { randomUUID } from "crypto";
 import {
   firstTraceId,
+  deleteStaleTraceProjectionRows,
   getGreptimeIngestClient,
   getProjectDeletedAt,
   isParentTraceDeleted,
@@ -89,8 +90,10 @@ export async function handleGreptimeReconciliation(
       client: ingestClient,
       unary: GreptimeWriter.createManual({
         write: (tables) => ingestClient.write(tables),
+        staleTraceCleanup: deleteStaleTraceProjectionRows,
       }),
       batchSize: env.LANGFUSE_GREPTIME_BULK_BATCH_SIZE,
+      staleTraceCleanup: deleteStaleTraceProjectionRows,
     });
   } else {
     sink = GreptimeWriter.getInstance();

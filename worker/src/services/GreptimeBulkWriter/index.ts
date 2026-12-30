@@ -14,6 +14,7 @@ import {
   recordHistogram,
   recordIncrement,
   ScoreRecordInsertType,
+  type TraceTimeIndexRef,
   TraceRecordInsertType,
 } from "@langfuse/shared/src/server";
 
@@ -69,6 +70,9 @@ export class GreptimeBulkWriter implements GreptimeProjectionSink {
   private readonly unary: GreptimeWriter;
   private readonly batchSize: number;
   private readonly bulkOpts?: BulkWriteOptions;
+  private readonly staleTraceCleanup?: (
+    entries: readonly TraceTimeIndexRef[],
+  ) => Promise<void>;
 
   private nextGroupId = 0;
   private gated = new Map<number, GatedEntity>();
@@ -79,11 +83,15 @@ export class GreptimeBulkWriter implements GreptimeProjectionSink {
     unary: GreptimeWriter;
     batchSize: number;
     bulkOpts?: BulkWriteOptions;
+    staleTraceCleanup?: (
+      entries: readonly TraceTimeIndexRef[],
+    ) => Promise<void>;
   }) {
     this.client = deps.client;
     this.unary = deps.unary;
     this.batchSize = deps.batchSize;
     this.bulkOpts = deps.bulkOpts;
+    this.staleTraceCleanup = deps.staleTraceCleanup;
   }
 
   public addToQueue(
@@ -172,9 +180,28 @@ export class GreptimeBulkWriter implements GreptimeProjectionSink {
       }
       this.bulkRows = [];
 
+      const bulkLandedTraceRefs = new Map<string, TraceTimeIndexRef>();
       for (const [table, rows] of byTable) {
         try {
           await this.bulkWriteTable(table, rows);
+          if (table === "traces") {
+            for (const { row } of rows) {
+              const projectId = String(row.project_id);
+              const id = String(row.id);
+              const timestampMs = Number(row.timestamp);
+              if (projectId && id && Number.isFinite(timestampMs)) {
+                bulkLandedTraceRefs.set(`${projectId}:${id}`, {
+                  projectId,
+                  id,
+                  timestampMs,
+                  ...(row.updated_at != null &&
+                  Number.isFinite(Number(row.updated_at))
+                    ? { updatedAtMs: Number(row.updated_at) }
+                    : {}),
+                });
+              }
+            }
+          }
         } catch (e) {
           logger.error(
             `GreptimeBulkWriter: bulk write failed for ${table}, falling back to unary`,
@@ -189,6 +216,16 @@ export class GreptimeBulkWriter implements GreptimeProjectionSink {
 
       // 4. Drain the unary lane: grouped fallback rows + any projections requeued on transient failure.
       await this.unary.flushAll(true);
+      if (this.staleTraceCleanup && bulkLandedTraceRefs.size > 0) {
+        try {
+          await this.staleTraceCleanup([...bulkLandedTraceRefs.values()]);
+        } catch (e) {
+          logger.error(
+            "GreptimeBulkWriter: stale trace time_index cleanup failed",
+            e,
+          );
+        }
+      }
       const pendingUnaryRows = this.unary.pendingRows();
       if (pendingUnaryRows > 0) {
         recordIncrement(

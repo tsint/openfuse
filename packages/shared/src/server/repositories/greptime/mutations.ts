@@ -6,6 +6,7 @@ import { eventTypes, type IngestionEventType } from "../../ingestion/types";
 import { getGreptimeIngestClient } from "../../greptime/client";
 import { ingestionEventToRawEvent } from "../../greptime/converters";
 import { writeRawEvents } from "../../greptime/rawEvents";
+import { deleteStaleTraceProjectionRows } from "../../greptime/projectionCleanup";
 import { buildGreptimeRowsForRecord } from "../../greptime/ingest/rowBuilders";
 import {
   GreptimeTable,
@@ -173,6 +174,16 @@ export const upsertTraceToGreptime = async (
     event_ts: full.event_ts ? dbDateTimeToMs(full.event_ts) : Date.now(),
   };
   await writeProjection(GreptimeTable.Traces, insert);
+  // Drop any superseded physical rows left at other TIME INDEX timestamps for this trace.
+  // Best-effort and non-throwing so immediate read-after-write stays fast and reliable.
+  await deleteStaleTraceProjectionRows([
+    {
+      projectId: full.project_id,
+      id: full.id,
+      timestampMs: insert.timestamp,
+      updatedAtMs: insert.updated_at,
+    },
+  ]);
 
   recordIncrement("langfuse.greptime.ui_mutation", 1, { entity: "trace" });
 };

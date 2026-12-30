@@ -30,7 +30,12 @@ import {
 import { reduceUsageOrCostDetails } from "../observations_converters";
 import { mergeUsageOrCostMaps } from "./rollup";
 import { buildObservationsStatsCte } from "./obsStatsCte";
-import { greptimeInClause, greptimeTsParam, notDeleted } from "./queryHelpers";
+import {
+  dedupedTracesSubquerySql,
+  greptimeInClause,
+  greptimeTsParam,
+  notDeleted,
+} from "./queryHelpers";
 
 /**
  * GreptimeDB traces UI table reads (04-read-path.md, P2). Replaces the ClickHouse
@@ -115,6 +120,7 @@ type AssembledQuery = {
   cteSql: string;
   requiresObservationsJoin: boolean;
   obsLookback?: string;
+  dedupInnerTsSql: string;
   params: Record<string, unknown>;
 };
 
@@ -153,14 +159,23 @@ const buildShared = (props: GreptimeTracesTableProps): AssembledQuery => {
     );
   }
 
-  // Trace timestamp lower bound -> observation start_time lookback (absolute, app-computed).
-  const tsFilter = filters.find(
+  // Trace timestamp bounds -> inner scan pruning for the deduplication subquery, and observation
+  // start_time lookback for the lower bound (absolute, app-computed).
+  const tsLowerFilter = filters.find(
     (f) =>
-      f.field === "timestamp" && (f.operator === ">=" || f.operator === ">"),
+      f.table === "traces" &&
+      f.field === "timestamp" &&
+      (f.operator === ">=" || f.operator === ">"),
   ) as DateTimeFilter | undefined;
-  const obsLookback = tsFilter
+  const tsUpperFilter = filters.find(
+    (f) =>
+      f.table === "traces" &&
+      f.field === "timestamp" &&
+      (f.operator === "<=" || f.operator === "<"),
+  ) as DateTimeFilter | undefined;
+  const obsLookback = tsLowerFilter
     ? greptimeTsParam(
-        new Date(tsFilter.value.getTime() - OBSERVATIONS_LOOKBACK_MS),
+        new Date(tsLowerFilter.value.getTime() - OBSERVATIONS_LOOKBACK_MS),
       )
     : undefined;
 
@@ -181,15 +196,26 @@ const buildShared = (props: GreptimeTracesTableProps): AssembledQuery => {
     extraFilterSql: obsFilterRes.query || undefined,
   });
 
+  const dedupTsLower = tsLowerFilter
+    ? greptimeTsParam(tsLowerFilter.value)
+    : undefined;
+  const dedupTsUpper = tsUpperFilter
+    ? greptimeTsParam(tsUpperFilter.value)
+    : undefined;
+  const dedupInnerTsSql = `${dedupTsLower ? " AND traces.timestamp >= :dedupTsLower" : ""}${dedupTsUpper ? " AND traces.timestamp <= :dedupTsUpper" : ""}`;
+
   return {
     traceScopedFilterSql: traceScopedFilterRes.query,
     observationsFilterSql: observationsFilterRes.query,
     cteSql,
     requiresObservationsJoin,
     obsLookback,
+    dedupInnerTsSql,
     params: {
       projectId,
       ...(obsLookback ? { obsLookback } : {}),
+      ...(dedupTsLower ? { dedupTsLower } : {}),
+      ...(dedupTsUpper ? { dedupTsUpper } : {}),
       ...traceScopedFilterRes.params,
       ...observationsFilterRes.params,
       ...obsFilterRes.params,
@@ -197,31 +223,31 @@ const buildShared = (props: GreptimeTracesTableProps): AssembledQuery => {
   };
 };
 
-// A flat `traces t LEFT JOIN observations_stats o ... WHERE t.<filters>` defeats GreptimeDB pushdown of
-// the trace-side predicates (TIME INDEX + session_id/user_id bloom) to the region scan. When the join is
-// present, pre-filter `traces` in a subquery so its scan prunes before the join. `SELECT *` is an
-// intentional intermediate relation (projection pushdown drops unreferenced columns; the outer query
-// wraps JSON columns via its explicit select list). With no join, `traces` is the single scanned table
-// and already prunes, so keep the flat form.
+// Deduplicate `traces` to one row per (project_id, id) BEFORE applying trace filters or joining
+// `observations_stats`, so duplicate projection rows never yield duplicate table rows, identifiers,
+// or metric rows. Time bounds are pushed into the inner scan for TIME INDEX pruning; the outer
+// `traceScopedFilterSql` (with `t.` prefixes) and `observationsFilterSql` (`o.` rollup predicates)
+// compose into one WHERE so count, rows, identifiers and metrics all share identical semantics.
 const tracesScopedSource = (
   shared: AssembledQuery,
   search: { query: string },
   join: boolean,
 ): { from: string; where: string } => {
   const traceWhere =
-    `t.project_id = :projectId AND ${notDeleted("t")}` +
+    `${notDeleted("t")}` +
     `${shared.traceScopedFilterSql ? ` AND ${shared.traceScopedFilterSql}` : ""}` +
     `${search.query ? ` ${search.query}` : ""}`;
-  if (!join) return { from: "traces t", where: `WHERE ${traceWhere}` };
+  const conditions = shared.observationsFilterSql
+    ? `${traceWhere} AND ${shared.observationsFilterSql}`
+    : traceWhere;
+  const dedupFrom = `${dedupedTracesSubquerySql({ innerWhereExtraSql: shared.dedupInnerTsSql })} t`;
+  if (!join) return { from: dedupFrom, where: `WHERE ${conditions}` };
   return {
-    from: `(SELECT * FROM traces t WHERE ${traceWhere}) t
+    from: `${dedupFrom}
       LEFT JOIN observations_stats o ON o.project_id = t.project_id AND o.trace_id = t.id`,
-    where: "",
+    where: `WHERE ${conditions}`,
   };
 };
-
-const observationsRollupWhere = (shared: AssembledQuery): string =>
-  shared.observationsFilterSql ? `WHERE ${shared.observationsFilterSql}` : "";
 
 const orderByClause = (orderBy?: OrderByState): string => {
   const primary: OrderByState = orderBy ?? {
@@ -268,8 +294,7 @@ export const getTracesTableCountGreptime = async (
       ${join ? `WITH ${shared.cteSql}` : ""}
       SELECT count(distinct t.id) AS count
       FROM ${src.from}
-      ${src.where}
-      ${observationsRollupWhere(shared)}`,
+      ${src.where}`,
     params: { ...shared.params, ...search.params },
     readOnly: true,
   });
@@ -314,7 +339,6 @@ export const getTracesTableGreptime = async (
       SELECT ${select}
       FROM ${src.from}
       ${src.where}
-      ${observationsRollupWhere(shared)}
       ${orderByClause(props.orderBy)}
       ${paginationClause(props)}`,
     params: { ...shared.params, ...search.params, ...paginationParams(props) },
@@ -342,7 +366,6 @@ export const getTraceIdentifiersGreptime = async (
       SELECT t.id AS id, t.project_id AS project_id, t.timestamp AS timestamp
       FROM ${src.from}
       ${src.where}
-      ${observationsRollupWhere(shared)}
       ${orderByClause(props.orderBy)}
       ${paginationClause(props)}`,
     params: { ...shared.params, ...search.params, ...paginationParams(props) },
@@ -371,6 +394,7 @@ export const getTracesTableMetricsGreptime = async (
   });
 
   // Phase 1: scalar metrics + page ids. Observations rollup is always joined.
+  const src = tracesScopedSource(shared, search, true);
   const phase1 = await greptimeQuery<{
     id: string;
     project_id: string;
@@ -396,8 +420,8 @@ export const getTracesTableMetricsGreptime = async (
         o.default_count AS default_count,
         o.debug_count AS debug_count,
         o.observation_count AS observation_count
-      FROM ${tracesScopedSource(shared, search, true).from}
-      ${observationsRollupWhere(shared)}
+      FROM ${src.from}
+      ${src.where}
       ${orderByClause(props.orderBy)}
       ${paginationClause(props)}`,
     params: { ...shared.params, ...search.params, ...paginationParams(props) },

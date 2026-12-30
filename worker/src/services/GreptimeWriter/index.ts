@@ -7,6 +7,7 @@ import {
   buildGreptimeTables,
   classifyGreptimeWriteError,
   DatasetRunItemRecordInsertType,
+  deleteStaleTraceProjectionRows,
   EAV_TABLES_FOR_PROJECTION,
   GreptimeRow,
   GreptimeTable,
@@ -19,6 +20,7 @@ import {
   recordIncrement,
   ScoreRecordInsertType,
   TraceRecordInsertType,
+  type TraceTimeIndexRef,
   instrumentAsync,
   truncateOversizedRow,
   type BisectHandlers,
@@ -74,6 +76,31 @@ const PROJECTION_TABLE_NAMES: ReadonlySet<string> = new Set(
 const entityKeyOf = (table: string, row: GreptimeRow): string =>
   `${table}:${row.project_id as string}:${row.id as string}`;
 
+/** Collect landed trace projection (id, timestamp, updated_at) into a per-id last-write-wins map. */
+const collectLandedTraceRefs = (
+  groups: WriteGroup<QueueItem>[],
+  into: Map<string, TraceTimeIndexRef>,
+): void => {
+  for (const group of groups) {
+    for (const { table, item } of group.items) {
+      if (table !== GreptimeTable.Traces) continue;
+      const row = item.row;
+      const projectId = String(row.project_id);
+      const id = String(row.id);
+      const timestampMs = Number(row.timestamp);
+      if (!projectId || !id || !Number.isFinite(timestampMs)) continue;
+      into.set(`${projectId}:${id}`, {
+        projectId,
+        id,
+        timestampMs,
+        ...(row.updated_at != null && Number.isFinite(Number(row.updated_at))
+          ? { updatedAtMs: Number(row.updated_at) }
+          : {}),
+      });
+    }
+  }
+};
+
 interface QueueItem {
   createdAt: number;
   attempts: number;
@@ -123,6 +150,9 @@ export class GreptimeWriter implements GreptimeProjectionSink {
    * single-flight gate gave for free.
    */
   private readonly inFlightEntities = new Set<string>();
+  private readonly staleTraceCleanup?: (
+    entries: readonly TraceTimeIndexRef[],
+  ) => Promise<void>;
   private nextGroupId = 0;
 
   private constructor(deps: {
@@ -135,6 +165,9 @@ export class GreptimeWriter implements GreptimeProjectionSink {
     /** Enable size-triggered auto-flush without arming the interval (tests drive the pump directly). */
     autoFlush?: boolean;
     maxConcurrentFlushes?: number;
+    staleTraceCleanup?: (
+      entries: readonly TraceTimeIndexRef[],
+    ) => Promise<void>;
   }) {
     // Exactly one seam is injected. A `write` fake is wrapped into the rows-based seam by building the
     // `Table`s here (cheap; the costly protobuf encode that warranted offloading lives in client.write,
@@ -156,6 +189,7 @@ export class GreptimeWriter implements GreptimeProjectionSink {
     this.maxFieldBytes = env.LANGFUSE_GREPTIME_WRITE_MAX_FIELD_BYTES;
     this.maxConcurrentFlushes =
       deps.maxConcurrentFlushes ?? env.LANGFUSE_GREPTIME_MAX_CONCURRENT_FLUSHES;
+    this.staleTraceCleanup = deps.staleTraceCleanup;
     // The running singleton auto-flushes and runs the interval; a test writer can opt into the
     // auto-flush pump (to exercise the concurrency cap) without the interval.
     this.autoFlush = deps.autoStart || (deps.autoFlush ?? false);
@@ -172,6 +206,7 @@ export class GreptimeWriter implements GreptimeProjectionSink {
         // classified error on this thread so isolation/retry on the main thread is unchanged.
         writeEntries: (entries) => getFlushWorkerPool().write(entries),
         autoStart: true,
+        staleTraceCleanup: deleteStaleTraceProjectionRows,
       });
     }
     return GreptimeWriter.instance;
@@ -190,6 +225,9 @@ export class GreptimeWriter implements GreptimeProjectionSink {
     /** Arm the size-triggered auto-flush pump (no interval) to assert concurrency-cap behavior. */
     autoFlush?: boolean;
     maxConcurrentFlushes?: number;
+    staleTraceCleanup?: (
+      entries: readonly TraceTimeIndexRef[],
+    ) => Promise<void>;
   }): GreptimeWriter {
     return new GreptimeWriter({
       write: deps.write,
@@ -198,6 +236,7 @@ export class GreptimeWriter implements GreptimeProjectionSink {
       batchSize: deps.batchSize,
       autoFlush: deps.autoFlush,
       maxConcurrentFlushes: deps.maxConcurrentFlushes,
+      staleTraceCleanup: deps.staleTraceCleanup,
     });
   }
 
@@ -207,10 +246,16 @@ export class GreptimeWriter implements GreptimeProjectionSink {
    * decimal-table projections and bulk-failure fallback, so backfill writes never interleave with the
    * live singleton's queue.
    */
-  public static createManual(deps: { write: WriteFn }): GreptimeWriter {
+  public static createManual(deps: {
+    write: WriteFn;
+    staleTraceCleanup?: (
+      entries: readonly TraceTimeIndexRef[],
+    ) => Promise<void>;
+  }): GreptimeWriter {
     return new GreptimeWriter({
       write: deps.write,
       autoStart: false,
+      staleTraceCleanup: deps.staleTraceCleanup,
     });
   }
 
@@ -589,9 +634,11 @@ export class GreptimeWriter implements GreptimeProjectionSink {
         // The group-aware splice still writes an entity's projection + EAV in one call so they share
         // the same generation atomically.
         let landedRows = 0;
+        const landedTraceRefs = new Map<string, TraceTimeIndexRef>();
         await this.writeWithIsolation(this.regroup(spliced), {
           onLanded: (gs) => {
             landedRows += gs.reduce((n, g) => n + g.items.length, 0);
+            collectLandedTraceRefs(gs, landedTraceRefs);
           },
           onTransient: (gs) => this.requeueGroups(gs),
           onPoisonLeaf: async (group, leafClass) => {
@@ -599,6 +646,7 @@ export class GreptimeWriter implements GreptimeProjectionSink {
             // gauge doesn't under-report this path.
             if (await this.salvageOrDrop(group, leafClass)) {
               landedRows += group.items.length;
+              collectLandedTraceRefs([group], landedTraceRefs);
             }
           },
         });
@@ -607,12 +655,31 @@ export class GreptimeWriter implements GreptimeProjectionSink {
             unit: "records",
           });
         }
+        // Clean superseded TIME INDEX rows after the new snapshot landed and BEFORE releasing
+        // per-entity in-flight guards, so same-entity writes from this writer stay ordered.
+        await this.runStaleTraceCleanup([...landedTraceRefs.values()]);
       });
     } finally {
       // Release this flush's entities (whether it wrote or requeued) so a later flush can pick them up.
       // Done after the write settles to keep same-entity writes ordered (latest generation lands last).
       for (const entity of claimedEntities)
         this.inFlightEntities.delete(entity);
+    }
+  }
+
+  /** Best-effort post-write cleanup: never fail or requeue an already-landed batch on cleanup error. */
+  private async runStaleTraceCleanup(
+    entries: readonly TraceTimeIndexRef[],
+  ): Promise<void> {
+    if (!this.staleTraceCleanup || entries.length === 0) return;
+    try {
+      await this.staleTraceCleanup(entries);
+    } catch (err) {
+      logger.error(
+        "GreptimeWriter: stale trace time_index cleanup failed",
+        err,
+      );
+      recordIncrement("langfuse.greptime_writer.stale_trace_cleanup_errors", 1);
     }
   }
 
@@ -670,6 +737,7 @@ export class GreptimeWriter implements GreptimeProjectionSink {
   ): Promise<Set<number>> {
     const landed = new Set<number>();
     if (groups.length === 0) return landed;
+    const landedTraceRefs = new Map<string, TraceTimeIndexRef>();
     const wgroups: WriteGroup<QueueItem>[] = groups.map((g) => ({
       groupId: g.groupId,
       items: g.rows.flatMap(({ table, rows }) =>
@@ -682,14 +750,17 @@ export class GreptimeWriter implements GreptimeProjectionSink {
     await this.writeWithIsolation(wgroups, {
       onLanded: (gs) => {
         for (const g of gs) landed.add(g.groupId);
+        collectLandedTraceRefs(gs, landedTraceRefs);
       },
       onTransient: (gs) => this.requeueGroups(gs),
       onPoisonLeaf: async (group, leafClass) => {
         if (await this.salvageOrDrop(group, leafClass)) {
           landed.add(group.groupId);
+          collectLandedTraceRefs([group], landedTraceRefs);
         }
       },
     });
+    await this.runStaleTraceCleanup([...landedTraceRefs.values()]);
     return landed;
   }
 }

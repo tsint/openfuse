@@ -1346,8 +1346,16 @@ export default function TracesTable({
   });
 
   const rows = useMemo(() => {
-    return traces.isSuccess
-      ? (traceRowData?.rows?.map((trace) => {
+    if (!traces.isSuccess) return [];
+    const seenTraceIds = new Set<string>();
+    return (
+      traceRowData?.rows
+        ?.filter((trace) => {
+          if (seenTraceIds.has(trace.id)) return false;
+          seenTraceIds.add(trace.id);
+          return true;
+        })
+        .map((trace) => {
           return {
             bookmarked: trace.bookmarked,
             id: trace.id,
@@ -1387,8 +1395,8 @@ export default function TracesTable({
             },
             totalCost: trace.calculatedTotalCost ?? undefined,
           };
-        }) ?? [])
-      : [];
+        }) ?? []
+    );
   }, [traces.isSuccess, traceRowData?.rows]);
 
   const selectedTraceIds = useMemo(
